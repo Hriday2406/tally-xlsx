@@ -1,0 +1,365 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+@custom-variant dark (&:is([data-theme="dark"] *));
+
+/* ==========================================================================
+   DESIGN TOKENS — Editorial Brutalist Minimal
+   Primary: Hot Pink · Secondary: Powder Blue
+   ========================================================================== */
+
+:root,
+:root[data-theme="dark"] {
+  /* Canvas */
+  --bg: #0a0a0a;
+  --panel: #111113;
+  --grid-line: rgba(184, 212, 227, 0.07);
+  --grid-major: rgba(184, 212, 227, 0.14);
+  --border: #1f1f22;
+  --border-strong: #2a2a2f;
+
+  /* Type */
+  --fg: #ededed;
+  --fg-dim: #a1a1aa;
+  --muted: #6b6b72;
+  --muted-dim: #3f3f46;
+
+  /* Brand */
+  --primary: #ff3d8a;
+  --primary-hover: #ff5a9c;
+  --primary-contrast: #0a0a0a;
+  --primary-soft: rgba(255, 61, 138, 0.12);
+  --secondary: #b8d4e3;
+  --secondary-soft: rgba(184, 212, 227, 0.14);
+
+  /* Semantic */
+  --success: #86efac;
+  --destructive: #ef4444;
+
+  /* Cursor blend */
+  --blob-blend: screen;
+  --blob-opacity: 0.12;
+}
+
+:root[data-theme="light"] {
+  --bg: #fafaf7;
+  --panel: #ffffff;
+  --grid-line: rgba(107, 164, 191, 0.1);
+  --grid-major: rgba(107, 164, 191, 0.2);
+  --border: #e4e4e0;
+  --border-strong: #d4d4d0;
+
+  --fg: #0a0a0a;
+  --fg-dim: #3f3f46;
+  --muted: #6b6b72;
+  --muted-dim: #a1a1aa;
+
+  --primary: #e91e6a;
+  --primary-hover: #d4155d;
+  --primary-contrast: #ffffff;
+  --primary-soft: rgba(233, 30, 106, 0.1);
+  --secondary: #6ba4bf;
+  --secondary-soft: rgba(107, 164, 191, 0.12);
+
+  --success: #16a34a;
+  --destructive: #dc2626;
+
+  --blob-blend: multiply;
+  --blob-opacity: 0.22;
+}
+
+/* ==========================================================================
+   TAILWIND THEME MAPPING
+   ========================================================================== */
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", "Times New Roman", Georgia, serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Consolas, monospace;
+
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-panel: var(--panel);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted);
+  --color-fg-dim: var(--fg-dim);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-contrast);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-soft: var(--secondary-soft);
+
+  --color-ring: var(--primary);
+  --color-input: var(--border);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+
+  --color-card: var(--panel);
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--fg);
+  --color-accent: var(--primary-soft);
+  --color-accent-foreground: var(--primary);
+  --color-secondary-foreground: var(--fg);
+
+  --radius: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+}
+
+/* ==========================================================================
+   BASE
+   ========================================================================== */
+
+* {
+  border-color: var(--border);
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: transparent;
+  color: var(--fg);
+}
+
+html {
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "ss01", "cv11";
+}
+
+:root[data-theme="light"] html,
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.6;
+  letter-spacing: -0.005em;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--primary-contrast);
+}
+
+/* Hide native cursor only when our custom cursor is active */
+@media (hover: hover) and (pointer: fine) {
+  body.has-cursor-glow {
+    /* keep native cursor visible; glow is additive */
+  }
+}
+
+/* ==========================================================================
+   GRID BACKGROUND
+   ========================================================================== */
+
+.grid-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--bg);
+  background-size: 20px 20px;
+  background-image:
+    linear-gradient(to right, #e4e4e7 1px, transparent 1px),
+    linear-gradient(to bottom, #e4e4e7 1px, transparent 1px);
+}
+
+[data-theme="dark"] .grid-bg {
+  background-image:
+    linear-gradient(to right, #141414 1px, transparent 1px),
+    linear-gradient(to bottom, #141414 1px, transparent 1px);
+}
+
+.grid-bg::before {
+  /* Radial fade — centre visible, edges bleed into bg */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--bg);
+  mask-image: radial-gradient(ellipse at center, transparent 20%, black);
+  -webkit-mask-image: radial-gradient(
+    ellipse at center,
+    transparent 20%,
+    black
+  );
+}
+
+/* ==========================================================================
+   CURSOR GLOW
+   ========================================================================== */
+
+.cursor-blob,
+.cursor-dot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 9999;
+  will-change: transform;
+  mix-blend-mode: var(--blob-blend);
+}
+
+.cursor-blob {
+  width: 120px;
+  height: 120px;
+  margin-left: -60px;
+  margin-top: -60px;
+  opacity: var(--blob-opacity);
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--primary) 0%,
+    var(--secondary) 40%,
+    transparent 72%
+  );
+  filter: blur(18px);
+  transition: opacity 0.35s ease;
+}
+
+.cursor-dot {
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  margin-top: -2.5px;
+  background: var(--primary);
+  border-radius: 50%;
+  mix-blend-mode: normal;
+  opacity: 0.85;
+}
+
+/* Fade blob over interactive elements */
+.cursor-blob.is-hovering {
+  opacity: calc(var(--blob-opacity) * 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-blob {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .cursor-blob,
+  .cursor-dot {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   UTILITIES
+   ========================================================================== */
+
+.serif {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.serif-italic {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum";
+}
+
+.micro-label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+
+.hairline {
+  border: 1px solid var(--border);
+}
+
+.hairline-b {
+  border-bottom: 1px solid var(--border);
+}
+
+.hairline-t {
+  border-top: 1px solid var(--border);
+}
+
+/* Entry animations */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-rise {
+  animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.animate-fade {
+  animation: fade 0.8s ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-fade {
+    animation: none;
+  }
+}
+
+/* Focus */
+:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Scrollbar */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 2px solid var(--bg);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
