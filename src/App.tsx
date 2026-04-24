@@ -84,7 +84,6 @@ export default function App() {
     setError(null);
   }
 
-  const canGenerate = state === "parsed" || state === "done";
   const showSteps = state !== "idle";
 
   return (
@@ -260,7 +259,7 @@ export default function App() {
                     </div>
                     <Button
                       onClick={handleGenerate}
-                      disabled={!canGenerate || state === "generating"}
+                      disabled={state === "generating"}
                       size="lg"
                       className="shrink-0"
                     >

@@ -36,7 +36,7 @@ function border(
 }
 
 /** Apply data-row borders: thin all sides, medium on col B (left) and col H (right) */
-function applyDataBorders(row: ExcelJS.Row, colCount: number) {
+function applyDataBorders(row: ExcelJS.Row, _colCount: number) {
   row.eachCell({ includeEmpty: true }, (cell, colNum) => {
     if (colNum < 2 || colNum > 8) return;
     const isLeft = colNum === 2;
