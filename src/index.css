@@ -185,8 +185,8 @@ body {
 
 [data-theme="dark"] .grid-bg {
   background-image:
-    linear-gradient(to right, #1c1c1c 1px, transparent 1px),
-    linear-gradient(to bottom, #1c1c1c 1px, transparent 1px);
+    linear-gradient(to right, #242424 1px, transparent 1px),
+    linear-gradient(to bottom, #242424 1px, transparent 1px);
 }
 
 .grid-bg::before {
