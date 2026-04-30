@@ -5,15 +5,21 @@ import { MetaFields } from "@/components/MetaFields";
 import { DataPreview } from "@/components/DataPreview";
 import { CursorGlow } from "@/components/CursorGlow";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ConsolidationTab } from "@/components/consolidation/ConsolidationTab";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { parseFile } from "@/lib/parsers";
 import type { ParseResult } from "@/lib/parsers";
 import { generateExcel, downloadBlob } from "@/lib/excel/generate";
+import { cn } from "@/lib/utils";
 
 type AppState = "idle" | "parsed" | "generating" | "done";
+type ActiveTab = "single" | "consolidation";
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>("single");
+
+  // Single-ledger state
   const [state, setState] = useState<AppState>("idle");
   const [parseResult, setParseResult] = useState<ParseResult | null>(null);
   const [companyName, setCompanyName] = useState("");
@@ -111,7 +117,7 @@ export default function App() {
             </a>
 
             <div className="flex items-center gap-2">
-              {showSteps && (
+              {activeTab === "single" && showSteps && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -152,139 +158,166 @@ export default function App() {
           </div>
         </section>
 
-        {/* Steps */}
-        <main className="py-12 sm:py-16">
-          <StepRow
-            index="01"
-            title="Upload Export"
-            desc="Tally ASCII or HTML. Parsed in-browser — nothing leaves your device."
-            badge={
-              parseResult && (
-                <Badge variant="primary" className="gap-1.5">
-                  <Check className="h-3 w-3" strokeWidth={2} />
-                  <span className="truncate max-w-[160px]">
-                    {parseResult.fileName}
-                  </span>
-                  <span className="text-[var(--primary)]/60">·</span>
-                  <span>{parseResult.rows.length} rows</span>
-                </Badge>
-              )
-            }
-          >
-            {state === "idle" ? (
-              <FileUpload onFile={handleFile} />
-            ) : (
-              <div className="flex items-center gap-4 border border-[var(--border)] px-5 py-4">
-                <div className="flex h-11 w-11 items-center justify-center border border-[var(--primary)]/40 bg-[var(--primary-soft)]">
-                  <Check
-                    className="h-4 w-4 text-[var(--primary)]"
-                    strokeWidth={2}
-                  />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[15px] text-[var(--fg)] truncate">
-                    {parseResult?.fileName}
-                  </p>
-                  <p className="mono text-[11px] uppercase tracking-[0.2em] text-[var(--secondary)] mt-1">
-                    {parseResult?.rows.length} rows parsed
-                  </p>
-                </div>
-              </div>
-            )}
-            {error && (
-              <p className="mt-3 border border-[var(--destructive)]/40 bg-transparent px-4 py-3 text-[13px] uppercase tracking-wider text-[var(--destructive)]">
-                {error}
-              </p>
-            )}
-          </StepRow>
+        {/* Tab switcher */}
+        <div className="mt-12 mb-0 flex items-center justify-between border-b border-[var(--border)] pb-0">
+          <div className="flex p-1 gap-0.5 border border-[var(--border-strong)] backdrop-blur-md bg-[color:var(--bg)]/60 -mb-px">
+            <TabButton
+              active={activeTab === "single"}
+              onClick={() => setActiveTab("single")}
+              label="Single Ledger"
+              sublabel="Format one export"
+            />
+            <TabButton
+              active={activeTab === "consolidation"}
+              onClick={() => setActiveTab("consolidation")}
+              label="Consolidation"
+              sublabel="Merge multiple ledgers"
+            />
+          </div>
+        </div>
 
-          {showSteps && (
-            <>
+        {/* Main content */}
+        <main>
+          {activeTab === "single" ? (
+            <div className="py-12 sm:py-16">
               <StepRow
-                index="02"
-                title="Workpaper Details"
-                desc="Company, audit period, and ledger name — written to the sheet header."
-              >
-                <MetaFields
-                  companyName={companyName}
-                  auditPeriod={auditPeriod}
-                  ledgerName={ledgerName}
-                  onChange={handleMetaChange}
-                />
-              </StepRow>
-
-              {parseResult && (
-                <StepRow
-                  index="03"
-                  title="Preview"
-                  desc="Sanity-check the parse before export."
-                >
-                  <DataPreview rows={parseResult.rows} />
-                </StepRow>
-              )}
-
-              <StepRow
-                index="04"
-                title="Generate"
-                desc="One click, one file. Formulas, formats, and layout locked to the template."
-              >
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <label className="micro-label">File name</label>
-                    <div className="flex items-center border border-[var(--border)] bg-transparent">
-                      <input
-                        type="text"
-                        value={fileName}
-                        onChange={(e) => setFileName(e.target.value)}
-                        placeholder={`${companyName || "output"}`}
-                        className="flex-1 bg-transparent px-4 py-2.5 text-[14px] text-[var(--fg)] placeholder:text-[var(--muted)] outline-none font-mono"
-                      />
-                      <span className="mono text-[12px] text-[var(--secondary)] pr-4">
-                        .xlsx
+                index="01"
+                title="Upload Export"
+                desc="Tally ASCII or HTML. Parsed in-browser — nothing leaves your device."
+                badge={
+                  parseResult && (
+                    <Badge variant="primary" className="gap-1.5">
+                      <Check className="h-3 w-3" strokeWidth={2} />
+                      <span className="truncate max-w-[160px]">
+                        {parseResult.fileName}
                       </span>
+                      <span className="text-[var(--primary)]/60">·</span>
+                      <span>{parseResult.rows.length} rows</span>
+                    </Badge>
+                  )
+                }
+              >
+                {state === "idle" ? (
+                  <FileUpload onFile={handleFile} />
+                ) : (
+                  <div className="flex items-center gap-4 border border-[var(--border)] px-5 py-4">
+                    <div className="flex h-11 w-11 items-center justify-center border border-[var(--primary)]/40 bg-[var(--primary-soft)]">
+                      <Check
+                        className="h-4 w-4 text-[var(--primary)]"
+                        strokeWidth={2}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[15px] text-[var(--fg)] truncate">
+                        {parseResult?.fileName}
+                      </p>
+                      <p className="mono text-[11px] uppercase tracking-[0.2em] text-[var(--secondary)] mt-1">
+                        {parseResult?.rows.length} rows parsed
+                      </p>
                     </div>
                   </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5 border border-[var(--border)] p-5 sm:p-6">
-                    <div className="space-y-2">
-                      <p className="text-[15px] text-[var(--fg)]">
-                        Export as{" "}
-                        <span className="mono bg-[var(--secondary-soft)] border border-[var(--secondary)]/30 px-1.5 py-0.5 text-[var(--secondary)]">
-                          .xlsx
-                        </span>
-                      </p>
-                      <p className="mono text-[11px] uppercase tracking-[0.18em] text-[var(--secondary)]/80">
-                        Dark blue headers · Accounting format · SUBTOTAL + SUM ·
-                        Calibri 11
-                      </p>
-                    </div>
-                    <Button
-                      onClick={handleGenerate}
-                      disabled={state === "generating"}
-                      size="lg"
-                      className="shrink-0"
-                    >
-                      {state === "generating" ? (
-                        <>
-                          <Loader2 className="animate-spin" strokeWidth={1.5} />
-                          Generating
-                        </>
-                      ) : (
-                        <>
-                          <Download strokeWidth={1.5} />
-                          Download Excel
-                        </>
-                      )}
-                    </Button>{" "}
-                  </div>{" "}
-                </div>
-                {state === "done" && (
-                  <p className="mt-4 flex items-center gap-2 text-[13px] uppercase tracking-[0.18em] text-[var(--secondary)]">
-                    <Check className="h-4 w-4" strokeWidth={2} />
-                    File downloaded · upload another or reset
+                )}
+                {error && (
+                  <p className="mt-3 border border-[var(--destructive)]/40 bg-transparent px-4 py-3 text-[13px] uppercase tracking-wider text-[var(--destructive)]">
+                    {error}
                   </p>
                 )}
               </StepRow>
-            </>
+
+              {showSteps && (
+                <>
+                  <StepRow
+                    index="02"
+                    title="Workpaper Details"
+                    desc="Company, audit period, and ledger name — written to the sheet header."
+                  >
+                    <MetaFields
+                      companyName={companyName}
+                      auditPeriod={auditPeriod}
+                      ledgerName={ledgerName}
+                      onChange={handleMetaChange}
+                    />
+                  </StepRow>
+
+                  {parseResult && (
+                    <StepRow
+                      index="03"
+                      title="Preview"
+                      desc="Sanity-check the parse before export."
+                    >
+                      <DataPreview rows={parseResult.rows} />
+                    </StepRow>
+                  )}
+
+                  <StepRow
+                    index="04"
+                    title="Generate"
+                    desc="One click, one file. Formulas, formats, and layout locked to the template."
+                  >
+                    <div className="flex flex-col gap-4">
+                      <div className="flex flex-col gap-1.5">
+                        <label className="micro-label">File name</label>
+                        <div className="flex items-center border border-[var(--border)] bg-transparent">
+                          <input
+                            type="text"
+                            value={fileName}
+                            onChange={(e) => setFileName(e.target.value)}
+                            placeholder={`${companyName || "output"}`}
+                            className="flex-1 bg-transparent px-4 py-2.5 text-[14px] text-[var(--fg)] placeholder:text-[var(--muted)] outline-none font-mono"
+                          />
+                          <span className="mono text-[12px] text-[var(--secondary)] pr-4">
+                            .xlsx
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5 border border-[var(--border)] p-5 sm:p-6">
+                        <div className="space-y-2">
+                          <p className="text-[15px] text-[var(--fg)]">
+                            Export as{" "}
+                            <span className="mono bg-[var(--secondary-soft)] border border-[var(--secondary)]/30 px-1.5 py-0.5 text-[var(--secondary)]">
+                              .xlsx
+                            </span>
+                          </p>
+                          <p className="mono text-[11px] uppercase tracking-[0.18em] text-[var(--secondary)]/80">
+                            Dark blue headers · Accounting format · SUBTOTAL +
+                            SUM · Calibri 11
+                          </p>
+                        </div>
+                        <Button
+                          onClick={handleGenerate}
+                          disabled={state === "generating"}
+                          size="lg"
+                          className="shrink-0"
+                        >
+                          {state === "generating" ? (
+                            <>
+                              <Loader2
+                                className="animate-spin"
+                                strokeWidth={1.5}
+                              />
+                              Generating
+                            </>
+                          ) : (
+                            <>
+                              <Download strokeWidth={1.5} />
+                              Download Excel
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                    {state === "done" && (
+                      <p className="mt-4 flex items-center gap-2 text-[13px] uppercase tracking-[0.18em] text-[var(--secondary)]">
+                        <Check className="h-4 w-4" strokeWidth={2} />
+                        File downloaded · upload another or reset
+                      </p>
+                    )}
+                  </StepRow>
+                </>
+              )}
+            </div>
+          ) : (
+            <ConsolidationTab />
           )}
         </main>
 
@@ -304,7 +337,45 @@ export default function App() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Step row                                                           */
+/* Tab button                                                          */
+/* ------------------------------------------------------------------ */
+
+function TabButton({
+  active,
+  onClick,
+  label,
+  sublabel,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  sublabel: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "flex flex-col gap-0.5 px-5 py-3 text-left transition-all duration-200 select-none",
+        active
+          ? "bg-[var(--primary)] text-[var(--primary-contrast)]"
+          : "text-[var(--muted)] hover:text-[var(--fg-dim)] hover:bg-[color:var(--bg)]/80",
+      )}
+    >
+      <span className="text-[14px] font-medium leading-none">{label}</span>
+      <span
+        className={cn(
+          "mono text-[10px] uppercase tracking-[0.22em] transition-colors duration-200",
+          active ? "text-[var(--primary-contrast)]/65" : "text-[var(--muted)]",
+        )}
+      >
+        {sublabel}
+      </span>
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Step row (single-ledger tab)                                        */
 /* ------------------------------------------------------------------ */
 
 function StepRow({
