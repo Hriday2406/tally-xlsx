@@ -70,7 +70,7 @@ function parseTallyDate(raw: string): Date | null {
   const month = months[match[2]];
   const year = 2000 + parseInt(match[3], 10);
   if (month === undefined) return null;
-  return new Date(year, month, day);
+  return new Date(Date.UTC(year, month, day));
 }
 
 /**

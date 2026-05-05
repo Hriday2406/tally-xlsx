@@ -14,12 +14,12 @@ function parseTallyDate(raw: unknown): Date | null {
     const d = raw.getDate();
     const m = raw.getMonth(); // 0-based
     if (d <= 12 && d !== m + 1) {
-      const swapped = new Date(raw.getFullYear(), d - 1, m + 1);
-      if (!isNaN(swapped.getTime()) && swapped.getDate() === m + 1) {
+      const swapped = new Date(Date.UTC(raw.getFullYear(), d - 1, m + 1));
+      if (!isNaN(swapped.getTime()) && swapped.getUTCDate() === m + 1) {
         return swapped;
       }
     }
-    return raw;
+    return new Date(Date.UTC(raw.getFullYear(), raw.getMonth(), raw.getDate()));
   }
   if (typeof raw === "string") {
     const s = raw.trim();
@@ -29,7 +29,7 @@ function parseTallyDate(raw: unknown): Date | null {
       const day = parseInt(m[1], 10);
       const mon = MONTH_MAP[m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase()];
       const yr = parseInt(m[3], 10);
-      if (mon !== undefined) return new Date(yr < 100 ? 2000 + yr : yr, mon, day);
+      if (mon !== undefined) return new Date(Date.UTC(yr < 100 ? 2000 + yr : yr, mon, day));
     }
     // "28/04/2025" or "28-04-2025" — Indian DD/MM/YYYY
     const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
@@ -37,7 +37,7 @@ function parseTallyDate(raw: unknown): Date | null {
       const day = parseInt(m2[1], 10);
       const mon = parseInt(m2[2], 10) - 1;
       const yr = parseInt(m2[3], 10);
-      return new Date(yr < 100 ? 2000 + yr : yr, mon, day);
+      return new Date(Date.UTC(yr < 100 ? 2000 + yr : yr, mon, day));
     }
   }
   if (typeof raw === "number" && raw > 1000) {
