@@ -1,73 +1,45 @@
-# React + TypeScript + Vite
+# tally-xlsx
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Turns raw Tally ledger exports into formatted Excel audit workpapers, entirely in the browser.
 
-Currently, two official plugins are available:
+**Live:** [tally-xlsx.hriday.dev](https://tally-xlsx.hriday.dev/)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+I built it in two weeks for a chartered-accountant friend, who has used it heavily since.
 
-## React Compiler
+## What it does
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+**Single ledger.** Drop a Tally ASCII (`.txt`) or HTML export, fill in the company, audit period and ledger name, preview the rows and download an `.xlsx` workpaper with Date, Particulars, Voucher Type, Voucher No., Narration, amount and TDS columns.
 
-## Expanding the ESLint configuration
+**Consolidation.** Drop several ledgers (`.txt`, `.html`, `.htm`, `.xls`, `.xlsx`) and get one workpaper with a Ledger Name column and Debit, Credit, Closing and Balance columns.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Every workpaper comes out ready to file:
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- a `SUBTOTAL(9, …)` row above the data, so totals follow Excel's filters, plus `SUM` grand totals
+- accounting number format, `dd-mmm-yy` dates, Calibri 11 and dark-blue headers
+- dates normalised to UTC, so they don't shift by a day across time zones
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## Nothing leaves your browser
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+There is no backend. Files are decoded with `TextDecoder` (Tally's UTF-16 exports with BOM, and UTF-8 in consolidation mode), parsed in the page, and the workbook is generated with ExcelJS before download. Ledger data never touches a server.
+
+## Stack
+
+React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · shadcn/ui · ExcelJS (writing) · SheetJS (reading `.xls`/`.xlsx`)
+
+## Run locally
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # type-check and production build
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Layout
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+src/
+├── lib/parsers/        # decode + Tally ASCII, HTML and XLS parsers
+├── lib/excel/          # single-ledger workbook generator
+├── lib/consolidation/  # multi-ledger parse and workbook generator
+└── components/         # upload, preview, workpaper fields, consolidation tab
 ```
