@@ -1,0 +1,5 @@
+# Sample Tally exports are UTF-16 with BOM and Excel binaries: never touch line endings.
+samples/*.txt binary
+samples/*.html binary
+samples/**/*.xls binary
+samples/**/*.xlsx binary
