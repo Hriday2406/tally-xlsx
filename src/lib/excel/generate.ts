@@ -36,7 +36,7 @@ function border(
 }
 
 /** Apply data-row borders: thin all sides, medium on col B (left) and col H (right) */
-function applyDataBorders(row: ExcelJS.Row, _colCount: number) {
+function applyDataBorders(row: ExcelJS.Row) {
   row.eachCell({ includeEmpty: true }, (cell, colNum) => {
     if (colNum < 2 || colNum > 8) return;
     const isLeft = colNum === 2;
@@ -161,7 +161,7 @@ export async function generateExcel(opts: GenerateOptions): Promise<Blob> {
       cell.font = { name: "Calibri", size: 11 };
     });
 
-    applyDataBorders(excelRow, 8);
+    applyDataBorders(excelRow);
   }
 
   // --- Grand Total row ---
