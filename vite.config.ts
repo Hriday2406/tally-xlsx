@@ -11,4 +11,9 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    // ExcelJS alone minifies to ~930 kB. It is loaded with import() only when
+    // a workpaper is generated, so the page's initial bundle stays ~280 kB.
+    chunkSizeWarningLimit: 1000,
+  },
 });

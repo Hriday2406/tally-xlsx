@@ -32,7 +32,7 @@ function parseTallyDate(raw: unknown): Date | null {
       if (mon !== undefined) return new Date(Date.UTC(yr < 100 ? 2000 + yr : yr, mon, day));
     }
     // "28/04/2025" or "28-04-2025" — Indian DD/MM/YYYY
-    const m2 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+    const m2 = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
     if (m2) {
       const day = parseInt(m2[1], 10);
       const mon = parseInt(m2[2], 10) - 1;
@@ -136,7 +136,7 @@ export function parseXls(
 
 
   // --- Scan meta rows ---
-  let ledgerName = fileName.replace(/\.[^.]+$/, "").trim();
+  const ledgerName = fileName.replace(/\.[^.]+$/, "").trim();
   let auditPeriod = "";
   const periodRe = /(\d{1,2}[-./][A-Za-z0-9]+[-./]\d{2,4})\s+to\s+(\d{1,2}[-./][A-Za-z0-9]+[-./]\d{2,4})/i;
   for (let i = 0; i < Math.min(dataFmt.length, 10); i++) {
