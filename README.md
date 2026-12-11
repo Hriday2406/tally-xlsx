@@ -1,5 +1,7 @@
 # tally-xlsx
 
+[![CI](https://github.com/Hriday2406/tally-xlsx/actions/workflows/ci.yml/badge.svg)](https://github.com/Hriday2406/tally-xlsx/actions/workflows/ci.yml)
+
 Turns raw Tally ledger exports into formatted Excel audit workpapers, entirely in the browser.
 
 **Live:** [tally-xlsx.hriday.dev](https://tally-xlsx.hriday.dev/)
@@ -31,6 +33,7 @@ React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · shadcn/ui · ExcelJS (writ
 ```bash
 npm install
 npm run dev      # http://localhost:5173
+npm run lint     # ESLint
 npm run build    # type-check and production build
 ```
 
