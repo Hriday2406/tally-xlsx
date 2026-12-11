@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { parseFile } from "@/lib/parsers";
 import type { ParseResult } from "@/lib/parsers";
-import { generateExcel, downloadBlob } from "@/lib/excel/generate";
 import { cn } from "@/lib/utils";
 
 type AppState = "idle" | "parsed" | "generating" | "done";
@@ -61,6 +60,10 @@ export default function App() {
     if (!parseResult) return;
     setState("generating");
     try {
+      // ExcelJS is large, so it loads only when a workpaper is generated.
+      const { generateExcel, downloadBlob } = await import(
+        "@/lib/excel/generate"
+      );
       const blob = await generateExcel({
         rows: parseResult.rows,
         companyName,

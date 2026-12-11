@@ -11,10 +11,6 @@ import {
   extractLedgerName,
   consolidateAndSort,
 } from "@/lib/consolidation/parse";
-import {
-  generateConsolidatedExcel,
-  downloadBlob,
-} from "@/lib/consolidation/generate";
 import type { LedgerFile, ConsolidatedRow } from "@/lib/consolidation/types";
 
 function genId(): string {
@@ -135,6 +131,10 @@ export function ConsolidationTab() {
     setState("generating");
     setError(null);
     try {
+      // ExcelJS is large, so it loads only when a workpaper is generated.
+      const { generateConsolidatedExcel, downloadBlob } = await import(
+        "@/lib/consolidation/generate"
+      );
       const blob = await generateConsolidatedExcel({ rows, companyName, auditPeriod });
       const safeName = (companyName || "formatted_output").replace(/[^a-z0-9_\- ]/gi, "_");
       downloadBlob(blob, `${safeName}.xlsx`);

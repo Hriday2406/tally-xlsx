@@ -1,6 +1,5 @@
 import { parseCsv } from "@/lib/parsers/csv-parser";
 import { parseHtml } from "@/lib/parsers/html-parser";
-import { parseXls } from "@/lib/parsers/xls-parser";
 import type { ConsolidatedRow } from "./types";
 
 export function extractLedgerName(fileName: string): string {
@@ -50,6 +49,8 @@ export async function parseFileForConsolidation(
 
   // Real Excel binary files (XLS / XLSX) — parse with SheetJS
   if (ext === "xls" || ext === "xlsx") {
+    // SheetJS is large, so it loads only when an Excel file is dropped.
+    const { parseXls } = await import("@/lib/parsers/xls-parser");
     const result = parseXls(buffer, file.name);
     if (result.rows.length === 0) {
       // XLS might actually be HTML-in-disguise — try text decode fallback
