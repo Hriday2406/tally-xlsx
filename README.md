@@ -8,6 +8,18 @@ Turns raw Tally ledger exports into formatted Excel audit workpapers, entirely i
 
 I built it in two weeks for a chartered-accountant friend, who has used it heavily since.
 
+![tally-xlsx in dark mode with a sample ledger loaded: 12 rows parsed, the workpaper details filled in, and the preview table](docs/app-dark.png)
+
+## Try it
+
+No Tally export to hand? [`samples/`](samples/) has synthetic ones, where the company, parties and amounts are all invented.
+
+1. Open [tally-xlsx.hriday.dev](https://tally-xlsx.hriday.dev/).
+2. **Single Ledger:** drop [`legal-professional-expenses.txt`](samples/legal-professional-expenses.txt) (Tally ASCII) or [`legal-professional-expenses.html`](samples/legal-professional-expenses.html), type a company name and click **Download Excel**.
+3. **Consolidation:** switch tabs and drop the three ledgers in [`samples/consolidation/`](samples/consolidation/) together.
+
+[`samples/README.md`](samples/README.md) describes each file and the totals to expect.
+
 ## What it does
 
 **Single ledger.** Drop a Tally ASCII (`.txt`) or HTML export, fill in the company, audit period and ledger name, preview the rows and download an `.xlsx` workpaper with Date, Particulars, Voucher Type, Voucher No., Narration, amount and TDS columns.
@@ -19,6 +31,8 @@ Every workpaper comes out ready to file:
 - a `SUBTOTAL(9, …)` row above the data, so totals follow Excel's filters, plus `SUM` grand totals
 - accounting number format, `dd-mmm-yy` dates, Calibri 11 and dark-blue headers
 - dates normalised to UTC, so they don't shift by a day across time zones
+
+![The workpaper generated from the sample, open in LibreOffice Calc, with the SUBTOTAL formula in G6 selected](docs/workpaper-libreoffice.png)
 
 ## Nothing leaves your browser
 
@@ -45,4 +59,6 @@ src/
 ├── lib/excel/          # single-ledger workbook generator
 ├── lib/consolidation/  # multi-ledger parse and workbook generator
 └── components/         # upload, preview, workpaper fields, consolidation tab
+samples/                # synthetic Tally exports to try the app with
+docs/                   # README screenshots
 ```
