@@ -62,3 +62,7 @@ src/
 samples/                # synthetic Tally exports to try the app with
 docs/                   # README screenshots
 ```
+
+## License
+
+None. The code is public so you can read it and try the app, but it isn't licensed for reuse, so all rights are reserved.
