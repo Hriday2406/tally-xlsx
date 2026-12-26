@@ -24,12 +24,20 @@ export function FileUpload({ onFile, disabled }: FileUploadProps) {
     <div
       data-interactive
       className={cn(
-        "group relative flex flex-col items-center justify-center gap-5 border border-dashed px-6 py-14 sm:py-20 cursor-pointer transition-colors select-none",
+        "group relative flex flex-col items-center justify-center gap-5 border border-dashed px-6 py-14 sm:py-20 cursor-pointer transition-colors select-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
         dragging
           ? "border-[var(--primary)] bg-[var(--primary-soft)]"
           : "border-[var(--border-strong)] bg-transparent hover:border-[var(--primary)]",
         disabled && "pointer-events-none opacity-40",
       )}
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      aria-label="Choose a Tally export"
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        inputRef.current?.click();
+      }}
       onClick={() => inputRef.current?.click()}
       onDragOver={(e) => {
         e.preventDefault();

@@ -70,6 +70,11 @@ export function FileList({ files, onRemove, onRenameLedger }: FileListProps) {
                   </span>
                 )}
               </p>
+              {lf.notes?.map((note) => (
+                <p key={note} className="mt-1 text-[13px] text-[var(--fg-dim)]">
+                  {note}
+                </p>
+              ))}
             </div>
           </div>
 

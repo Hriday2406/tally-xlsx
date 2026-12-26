@@ -6,6 +6,7 @@ export interface GenerateOptions {
   companyName: string;
   auditPeriod: string;
   ledgerName: string;
+  tdsLabel: string;
 }
 
 /** Excel accounting number format — comma-separated, shows "-" for blank */
@@ -56,7 +57,7 @@ function toExcelDate(date: Date): Date {
 }
 
 export async function generateExcel(opts: GenerateOptions): Promise<Blob> {
-  const { rows, companyName, auditPeriod, ledgerName } = opts;
+  const { rows, companyName, auditPeriod, ledgerName, tdsLabel } = opts;
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Sheet1");
 
@@ -79,7 +80,7 @@ export async function generateExcel(opts: GenerateOptions): Promise<Blob> {
   // --- Rows 2–5: Meta ---
   const metaRows = [
     companyName,
-    `Audit Period-${auditPeriod}`,
+    auditPeriod ? `Audit Period-${auditPeriod}` : "Audit Period",
     "Final Audit",
     ledgerName,
   ];
@@ -109,8 +110,8 @@ export async function generateExcel(opts: GenerateOptions): Promise<Blob> {
     "Voucher Type",
     "Voucher No.",
     "Narration",
-    "Legal & Professional Exp.",
-    "TDS Professional U/s 194-J",
+    ledgerName || "Amount",
+    tdsLabel || "TDS",
   ];
   const headerRow = ws.addRow(headers);
   headerRow.eachCell({ includeEmpty: true }, (cell, colNum) => {

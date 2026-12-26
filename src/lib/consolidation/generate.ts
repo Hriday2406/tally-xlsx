@@ -47,6 +47,11 @@ function applyDataBorders(row: ExcelJS.Row) {
   });
 }
 
+/** A number only when that keeps it exactly as written ("007" stays text). */
+function docNo(raw: string): string | number {
+  return String(Number(raw)) === raw ? Number(raw) : raw;
+}
+
 export async function generateConsolidatedExcel(opts: {
   rows: ConsolidatedRow[];
   companyName: string;
@@ -77,7 +82,7 @@ export async function generateConsolidatedExcel(opts: {
   // Rows 2–5: meta
   const metaRows = [
     companyName,
-    `Audit Period-${auditPeriod}`,
+    auditPeriod ? `Audit Period-${auditPeriod}` : "Audit Period",
     "Final Audit",
     "Ledger Consolidation",
   ];
@@ -90,14 +95,13 @@ export async function generateConsolidatedExcel(opts: {
   const firstDataRow = 8;
   const lastDataRow = 7 + N;
 
-  // Row 6: SUBTOTAL formulas
+  // Row 6: SUBTOTAL formulas. Balance is a running figure, so it has no total.
   const subtotalRow = ws.addRow([]);
   (
     [
       [7, `SUBTOTAL(9,G${firstDataRow}:G${lastDataRow})`],
       [8, `SUBTOTAL(9,H${firstDataRow}:H${lastDataRow})`],
       [9, `SUBTOTAL(9,I${firstDataRow}:I${lastDataRow})`],
-      [10, `SUBTOTAL(9,J${firstDataRow}:J${lastDataRow})`],
     ] as [number, string][]
   ).forEach(([col, formula]) => {
     subtotalRow.getCell(col).value = {
@@ -152,7 +156,7 @@ export async function generateConsolidatedExcel(opts: {
       "",
       row.date,
       { formula: `TEXT(B${rowNum},"mmm")` } as ExcelJS.CellFormulaValue,
-      row.voucherNo ? Number(row.voucherNo) || row.voucherNo : "",
+      docNo(row.voucherNo),
       row.ledgerName,
       row.particulars,
       row.debit || 0,
@@ -170,12 +174,9 @@ export async function generateConsolidatedExcel(opts: {
       excelRow.getCell(col).numFmt = ACCOUNTING_FMT;
     });
 
-    const isSubtotal = row.particulars.trimStart().toUpperCase().startsWith("CURRENT TOTAL");
-
     excelRow.eachCell({ includeEmpty: true }, (cell, colNum) => {
       if (colNum < 2 || colNum > 10) return;
-      cell.font = { name: "Calibri", size: 11, bold: isSubtotal };
-      if (isSubtotal) cell.fill = YELLOW_FILL;
+      cell.font = { name: "Calibri", size: 11 };
       if (colNum >= 7) {
         cell.alignment = { horizontal: "right" };
       } else if (colNum === 2) {
@@ -197,7 +198,7 @@ export async function generateConsolidatedExcel(opts: {
     { formula: `SUM(G${firstDataRow}:G${lastDataRow})` } as ExcelJS.CellFormulaValue,
     { formula: `SUM(H${firstDataRow}:H${lastDataRow})` } as ExcelJS.CellFormulaValue,
     { formula: `SUM(I${firstDataRow}:I${lastDataRow})` } as ExcelJS.CellFormulaValue,
-    { formula: `SUM(J${firstDataRow}:J${lastDataRow})` } as ExcelJS.CellFormulaValue,
+    "",
   ]);
 
   grandRow.eachCell({ includeEmpty: true }, (cell, colNum) => {
