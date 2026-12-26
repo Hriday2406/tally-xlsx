@@ -1,232 +1,214 @@
 import * as XLSX from "xlsx";
 import type { TallyRow } from "./types";
+import {
+  amountSide,
+  findAuditPeriod,
+  isAmount,
+  isSummaryLabel,
+  normLabel,
+  parseAmount,
+  parseSignedAmount,
+  parseTallyDate,
+  plural,
+  type AuditPeriod,
+} from "./common";
 
-const MONTH_MAP: Record<string, number> = {
-  Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5,
-  Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
-};
+const DAY_MS = 86400000;
 
-function parseTallyDate(raw: unknown): Date | null {
-  if (raw instanceof Date && !isNaN(raw.getTime())) {
-    // Excel stores slash-format dates (e.g. "2/8/2025") as M/D/YYYY serials.
-    // Tally India uses DD/MM/YYYY, so swap day↔month when both are ≤ 12
-    // (i.e. the date is ambiguous and Excel likely misread it as US format).
-    const d = raw.getDate();
-    const m = raw.getMonth(); // 0-based
-    if (d <= 12 && d !== m + 1) {
-      const swapped = new Date(Date.UTC(raw.getFullYear(), d - 1, m + 1));
-      if (!isNaN(swapped.getTime()) && swapped.getUTCDate() === m + 1) {
-        return swapped;
-      }
-    }
-    return new Date(Date.UTC(raw.getFullYear(), raw.getMonth(), raw.getDate()));
-  }
-  if (typeof raw === "string") {
-    const s = raw.trim();
-    // "28-Apr-25" or "28-Apr-2025"
-    const m = s.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})$/);
-    if (m) {
-      const day = parseInt(m[1], 10);
-      const mon = MONTH_MAP[m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase()];
-      const yr = parseInt(m[3], 10);
-      if (mon !== undefined) return new Date(Date.UTC(yr < 100 ? 2000 + yr : yr, mon, day));
-    }
-    // "28/04/2025" or "28-04-2025" — Indian DD/MM/YYYY
-    const m2 = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
-    if (m2) {
-      const day = parseInt(m2[1], 10);
-      const mon = parseInt(m2[2], 10) - 1;
-      const yr = parseInt(m2[3], 10);
-      return new Date(Date.UTC(yr < 100 ? 2000 + yr : yr, mon, day));
-    }
-  }
-  if (typeof raw === "number" && raw > 1000) {
-    const epoch = new Date(Date.UTC(1899, 11, 30));
-    const d = new Date(epoch.getTime() + raw * 86400000);
-    if (!isNaN(d.getTime())) return d;
-  }
-  return null;
+/** Excel serial number → UTC date, independent of the computer's time zone. */
+function fromSerial(serial: number, date1904: boolean): Date | null {
+  if (serial <= 1000) return null;
+  const days = Math.floor(serial) + (date1904 ? 1462 : 0);
+  return new Date(Date.UTC(1899, 11, 30) + days * DAY_MS);
 }
 
-function parseAmount(raw: unknown): number {
-  if (typeof raw === "number") return raw;
-  if (typeof raw === "string") {
-    const cleaned = raw.replace(/,/g, "").replace(/[()]/g, "").trim();
-    if (!cleaned || cleaned === "-" || cleaned === "") return 0;
-    return parseFloat(cleaned) || 0;
+function swapDayMonth(d: Date): Date {
+  return new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCDate() - 1, d.getUTCMonth() + 1),
+  );
+}
+
+/**
+ * Opening a day-first text export in US-locale Excel turns "2/8/2025" into
+ * 8 February and leaves "28/8/2025" as text. Every real date cell then has a
+ * day of 12 or less. Only treat a file that way when something else confirms
+ * it: dates outside the audit period, or leftover day-first text dates.
+ */
+function datesWereMisread(
+  cells: unknown[],
+  period: AuditPeriod | null,
+  date1904: boolean,
+): boolean {
+  const dates = cells.flatMap((c) => {
+    const d = typeof c === "number" ? fromSerial(c, date1904) : null;
+    return d ? [d] : [];
+  });
+  if (!dates.length || dates.some((d) => d.getUTCDate() > 12)) return false;
+
+  if (period) {
+    const inside = (d: Date) => d >= period.from && d <= period.to;
+    return !dates.every(inside) && dates.map(swapDayMonth).every(inside);
   }
-  return 0;
+  return cells.some((c) => {
+    const m = typeof c === "string" && c.trim().match(/^(\d{1,2})\/\d{1,2}\/\d{2,4}$/);
+    return m && +m[1] > 12;
+  });
 }
 
-function normHeader(v: unknown): string {
-  return String(v ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-const STRUCTURAL_HEADERS = new Set([
-  "date", "particulars", "vch type", "voucher type", "type",
-  "vch no.", "vch no", "voucher no.", "voucher no", "no.",
-  "narration", "balance", "closing balance",
+const NON_AMOUNT = new Set([
+  "", "date", "particulars", "vch type", "voucher type", "type",
+  "vch no.", "vch no", "voucher no.", "voucher no", "no.", "doc no", "doc no.",
+  "buyer/supplier", "narration", "value", "gross total", "quantity", "rate",
+  "balance", "closing balance",
 ]);
 
-/**
- * Find the header row: first row (within first 20) that has "date" as a cell value.
- */
+/** Row index of the header: the first of the top 20 with a "Date" cell. */
 function findHeaderRowIndex(rows: unknown[][]): number {
-  for (let i = 0; i < Math.min(rows.length, 20); i++) {
-    const norms = (rows[i] ?? []).map(normHeader);
-    if (norms.some((n) => n === "date")) return i;
-  }
-  return -1;
+  return rows.slice(0, 20).findIndex((r) => r.some((c) => normLabel(c) === "date"));
 }
 
-/**
- * Detect debit/credit column indices from headers.
- * Returns { colDebit, colCredit, colAmount } — any may be -1.
- */
-function detectAmountCols(headers: string[]): {
-  colDebit: number;
-  colCredit: number;
-  colAmount: number;
-} {
-  let colDebit = -1, colCredit = -1, colAmount = -1;
-
-  for (let i = 0; i < headers.length; i++) {
-    const h = headers[i];
-    if (h === "debit" || h === "debit amount" || h === "dr" || h === "dr amount") colDebit = i;
-    else if (h === "credit" || h === "credit amount" || h === "cr" || h === "cr amount") colCredit = i;
-    else if (h === "amount" || h === "net amount") colAmount = i;
-  }
-
-  // Fallback: if still nothing, the first non-structural numeric-looking column
-  // after the structural ones is probably the amount
-  if (colDebit === -1 && colCredit === -1 && colAmount === -1) {
-    for (let i = 0; i < headers.length; i++) {
-      if (!STRUCTURAL_HEADERS.has(headers[i]) && headers[i] !== "") {
-        colAmount = i;
-        break;
-      }
-    }
-  }
-
-  return { colDebit, colCredit, colAmount };
+function readSheet(ws: XLSX.WorkSheet) {
+  const raw: unknown[][] = XLSX.utils.sheet_to_json(ws, {
+    header: 1, raw: true, defval: "",
+  });
+  // Text as displayed: Tally puts Dr/Cr in the number format.
+  const text: unknown[][] = XLSX.utils.sheet_to_json(ws, {
+    header: 1, raw: false, defval: "",
+  });
+  return { raw, text, headerIdx: findHeaderRowIndex(raw) };
 }
 
 export function parseXls(
   buffer: ArrayBuffer,
   fileName: string,
-): { rows: TallyRow[]; ledgerName: string; auditPeriod: string } {
-  const wb = XLSX.read(buffer, { type: "array", cellDates: true, dense: true });
-  const sheetName = wb.SheetNames[0];
-  const ws = wb.Sheets[sheetName];
-
-  // Raw: Date objects for date cells, numbers for numeric
-  const dataRaw: unknown[][] = XLSX.utils.sheet_to_json(ws, {
-    header: 1,
-    raw: true,
-    defval: "",
-  });
-
-  // Formatted: all cells as strings
-  const dataFmt: unknown[][] = XLSX.utils.sheet_to_json(ws, {
-    header: 1,
-    raw: false,
-    dateNF: "DD-MMM-YY",
-    defval: "",
-  });
-
-
-  // --- Scan meta rows ---
+): { rows: TallyRow[]; ledgerName: string; auditPeriod: string; notes: string[] } {
+  const wb = XLSX.read(buffer, { type: "array", dense: true });
+  const date1904 = !!wb.Workbook?.WBProps?.date1904;
   const ledgerName = fileName.replace(/\.[^.]+$/, "").trim();
-  let auditPeriod = "";
-  const periodRe = /(\d{1,2}[-./][A-Za-z0-9]+[-./]\d{2,4})\s+to\s+(\d{1,2}[-./][A-Za-z0-9]+[-./]\d{2,4})/i;
-  for (let i = 0; i < Math.min(dataFmt.length, 10); i++) {
-    const rowText = (dataFmt[i] ?? []).join(" ");
-    const m = rowText.match(periodRe);
-    if (m && !auditPeriod) auditPeriod = m[0];
+  const notes: string[] = [];
+
+  const sheets = wb.SheetNames.map((name) => ({ name, ...readSheet(wb.Sheets[name]) }));
+  const ledgers = sheets.filter((s) => s.headerIdx !== -1);
+  const sheet = ledgers[0];
+  if (!sheet) return { rows: [], ledgerName, auditPeriod: "", notes };
+  if (ledgers.length > 1) {
+    notes.push(`Only sheet “${sheet.name}” was read; ${plural(ledgers.length - 1, "other ledger sheet")} ignored.`);
   }
 
-  // --- Find header row ---
-  const headerIdx = findHeaderRowIndex(dataRaw);
-  if (headerIdx === -1) {
-    console.warn("[xls-parser] Header row not found");
-    return { rows: [], ledgerName, auditPeriod };
+  const { raw, text, headerIdx } = sheet;
+  let period: AuditPeriod | null = null;
+  for (const r of text.slice(0, Math.max(headerIdx, 10))) {
+    period ??= findAuditPeriod(r.join(" "));
   }
 
-  const headers = (dataRaw[headerIdx] ?? []).map(normHeader);
-
-  const colDate = headers.findIndex((h) => h === "date");
-  const colParticulars = headers.findIndex((h) => h === "particulars");
-  const colVchType = headers.findIndex((h) =>
-    h === "vch type" || h === "voucher type" || h === "type",
+  const headers = raw[headerIdx].map(normLabel);
+  const find = (...names: string[]) => headers.findIndex((h) => names.includes(h));
+  const colDate = find("date");
+  const colParticulars = find("particulars");
+  const colVchType = find("vch type", "voucher type", "type");
+  const colVchNo = find(
+    "vch no.", "vch no", "voucher no.", "voucher no", "no.", "doc no", "doc no.",
   );
-  const colVchNo = headers.findIndex((h) =>
-    h === "vch no." || h === "vch no" || h === "voucher no." ||
-    h === "voucher no" || h === "no." || h === "doc no" || h === "doc no.",
-  );
-  const colNarration = headers.findIndex((h) => h === "narration");
-  const { colDebit, colCredit, colAmount } = detectAmountCols(headers);
+  const colNarration = find("narration");
+  const colDebit = find("debit", "debit amount", "dr", "dr amount");
+  const colCredit = find("credit", "credit amount", "cr", "cr amount");
+  const hasDrCr = colDebit !== -1 || colCredit !== -1;
 
+  const body = raw.slice(headerIdx + 1);
+  let colAmount = find("amount", "net amount");
+  if (!hasDrCr && colAmount === -1) {
+    const candidates = headers.flatMap((h, i) =>
+      !NON_AMOUNT.has(h) &&
+      !/\btds\b/.test(h) &&
+      body.some((r) => isAmount(r[i]) && parseAmount(r[i]) !== 0)
+        ? [i]
+        : [],
+    );
+    colAmount =
+      candidates.find((i) => headers[i] === normLabel(ledgerName)) ??
+      candidates[0] ??
+      -1;
+    notes.push(
+      colAmount === -1
+        ? "No amount column found, so every amount is zero."
+        : `Amounts were read from “${String(raw[headerIdx][colAmount]).trim()}”. Check that this is the right column.`,
+    );
+  }
 
-  if (colDate === -1) {
-    console.warn("[xls-parser] Date column not found in header");
-    return { rows: [], ledgerName, auditPeriod };
+  const misread = datesWereMisread(body.map((r) => r[colDate]), period, date1904);
+  if (misread) {
+    notes.push("Day and month were swapped back because Excel had misread the dates. Check a few against Tally.");
   }
 
   const rows: TallyRow[] = [];
-  const seen = new Set<string>();
-  let lastDate: Date | null = null; // carry forward for merged date cells
+  let lastDate: Date | null = null; // carried forward for merged date cells
+  let summaries = 0;
+  let unreadable = 0;
 
-  for (let i = headerIdx + 1; i < dataRaw.length; i++) {
-    const rowRaw = dataRaw[i] ?? [];
-    const rowFmt = dataFmt[i] ?? [];
+  body.forEach((r, i) => {
+    const shown = text[headerIdx + 1 + i] ?? [];
+    const cell = (col: number) => (col === -1 ? "" : String(r[col] ?? "").trim());
 
-    // Try raw first (Date object or serial), then formatted string
-    const rawDateCell = rowRaw[colDate];
-    const fmtDateCell = rowFmt[colDate];
-    let date = parseTallyDate(rawDateCell) ?? parseTallyDate(fmtDateCell);
-
-    // Carry forward last valid date for merged/empty date cells
-    if (!date && lastDate) {
-      // Only carry forward if this row has meaningful content (particulars or amount)
-      const hasContent =
-        String(rowRaw[colParticulars] ?? "").trim() !== "" ||
-        parseAmount(rowRaw[colDebit === -1 ? colAmount : colDebit]) !== 0 ||
-        parseAmount(rowRaw[colCredit === -1 ? colAmount : colCredit]) !== 0;
-      if (!hasContent) continue;
-      date = lastDate;
-    } else if (!date) {
-      continue;
-    } else {
-      lastDate = date;
-    }
-
-    // Amounts
-    let legalAmount = 0;
-    if (colDebit !== -1 && colCredit !== -1) {
-      const debit = parseAmount(rowRaw[colDebit]);
-      const credit = parseAmount(rowRaw[colCredit]);
-      legalAmount = debit - credit;
+    let amount = 0;
+    if (hasDrCr) {
+      amount = parseAmount(r[colDebit]) - parseAmount(r[colCredit]);
     } else if (colAmount !== -1) {
-      legalAmount = parseAmount(rowRaw[colAmount]);
+      const side = amountSide(shown[colAmount]);
+      amount = side
+        ? Math.abs(parseAmount(r[colAmount])) * (side === "cr" ? -1 : 1)
+        : parseSignedAmount(r[colAmount]);
     }
 
-    const particulars = colParticulars !== -1 ? String(rowRaw[colParticulars] ?? "").trim() : "";
-    const voucherType = colVchType !== -1 ? String(rowRaw[colVchType] ?? "").trim() : "";
-    const voucherNoRaw = colVchNo !== -1 ? String(rowRaw[colVchNo] ?? "").trim() : "";
-    const voucherNo = voucherNoRaw === "0" ? "" : voucherNoRaw;
-    const narration = colNarration !== -1 ? String(rowRaw[colNarration] ?? "").trim() : "";
+    const particulars = cell(colParticulars);
+    const voucherType = cell(colVchType);
+    const voucherNo = cell(colVchNo);
 
-    // Skip pure-zero summary rows with no particulars (closing balance etc.)
-    if (legalAmount === 0 && particulars === "" && voucherType === "" && voucherNo === "") {
-      continue;
+    const label = r.find((c, col) => col !== colNarration && isSummaryLabel(c));
+    if (label !== undefined) {
+      if (/^opening/i.test(String(label).trim()) && amount !== 0) {
+        notes.push(`Opening balance of ${amount.toLocaleString("en-IN")} was left out.`);
+      } else summaries++;
+      return;
     }
 
-    const dedupKey = `${date.toISOString()}|${particulars}|${voucherType}|${voucherNo}`;
-    if (seen.has(dedupKey)) continue;
-    seen.add(dedupKey);
+    const rawDate = r[colDate];
+    let date: Date | null;
+    if (typeof rawDate === "number") {
+      date = fromSerial(rawDate, date1904);
+      if (date && misread) date = swapDayMonth(date);
+    } else {
+      date = parseTallyDate(cell(colDate));
+    }
 
-    rows.push({ date, particulars, voucherType, voucherNo, narration, legalAmount, tdsAmount: null });
-  }
+    if (date) lastDate = date;
+    else if (cell(colDate) !== "") {
+      // Something is written there, but not a date: never guess one.
+      if (/^\d/.test(cell(colDate))) unreadable++;
+      return;
+    } else {
+      if (!particulars && !voucherType && !voucherNo) {
+        if (amount !== 0 || parseAmount(r[colDebit]) !== 0) summaries++;
+        return; // an amount with nothing else is Tally's total line
+      }
+      if (!lastDate) return;
+      date = lastDate;
+    }
 
-  return { rows, ledgerName, auditPeriod };
+    if (amount === 0 && !particulars && !voucherType && !voucherNo) return;
+
+    rows.push({
+      date,
+      particulars,
+      voucherType,
+      voucherNo: voucherNo === "0" ? "" : voucherNo,
+      narration: cell(colNarration),
+      legalAmount: amount,
+      tdsAmount: null,
+    });
+  });
+
+  if (summaries) notes.push(`Left out ${plural(summaries, "total or balance row")}.`);
+  if (unreadable) notes.push(`Skipped ${plural(unreadable, "row")} with an unreadable date.`);
+
+  return { rows, ledgerName, auditPeriod: period?.label ?? "", notes };
 }

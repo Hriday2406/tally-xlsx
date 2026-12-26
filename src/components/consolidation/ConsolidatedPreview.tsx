@@ -18,11 +18,12 @@ function formatDate(d: Date): string {
     day: "2-digit",
     month: "short",
     year: "2-digit",
+    timeZone: "UTC",
   });
 }
 
 function formatMonth(d: Date): string {
-  return d.toLocaleDateString("en-IN", { month: "short" });
+  return d.toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" });
 }
 
 function fmt(n: number): string {

@@ -1,4 +1,12 @@
 import type { TallyRow, ParseResult } from "./types";
+import {
+  findAuditPeriod,
+  isSummaryLabel,
+  normLabel,
+  parseSignedAmount,
+  parseTallyDate,
+  plural,
+} from "./common";
 
 /**
  * A single column slot derived from the header row.
@@ -41,93 +49,28 @@ function tdWidth(td: Element): number {
   return w ? parseInt(w, 10) : 0;
 }
 
-/** Parse a Tally amount string like "+1,03,250.00" or "-8,750.00" to a number */
-function parseHtmlAmount(raw: string): number {
-  const cleaned = raw.replace(/,/g, "").replace(/\+/, "").trim();
-  if (!cleaned || cleaned === "-0.00" || cleaned === "0.00") return 0;
-  return parseFloat(cleaned) || 0;
-}
-
-/** Parse Tally date string "1-Apr-25" or "28-Apr-25" */
-function parseTallyDate(raw: string): Date | null {
-  const match = raw.trim().match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2})$/);
-  if (!match) return null;
-  const months: Record<string, number> = {
-    Jan: 0,
-    Feb: 1,
-    Mar: 2,
-    Apr: 3,
-    May: 4,
-    Jun: 5,
-    Jul: 6,
-    Aug: 7,
-    Sep: 8,
-    Oct: 9,
-    Nov: 10,
-    Dec: 11,
-  };
-  const day = parseInt(match[1], 10);
-  const month = months[match[2]];
-  const year = 2000 + parseInt(match[3], 10);
-  if (month === undefined) return null;
-  return new Date(Date.UTC(year, month, day));
-}
-
-/**
- * Convert Tally date range "1-Apr-25 to 31-Mar-26"
- * → dot notation "01.04.2025 to 31.03.2026"
- */
-function convertDateRange(tallyRange: string): string {
-  const months: Record<string, string> = {
-    Jan: "01",
-    Feb: "02",
-    Mar: "03",
-    Apr: "04",
-    May: "05",
-    Jun: "06",
-    Jul: "07",
-    Aug: "08",
-    Sep: "09",
-    Oct: "10",
-    Nov: "11",
-    Dec: "12",
-  };
-  return tallyRange.replace(
-    /(\d{1,2})-([A-Za-z]{3})-(\d{2})/g,
-    (_match, d, m, y) => {
-      const day = d.padStart(2, "0");
-      const month = months[m] ?? "??";
-      const year = `20${y}`;
-      return `${day}.${month}.${year}`;
-    },
-  );
-}
-
-/** Normalize header label for case/whitespace-insensitive comparison. */
-function normLabel(raw: string): string {
-  return raw.replace(/\s+/g, " ").trim().toLowerCase();
-}
-
 /**
  * Find the header TR of the data table: the TR whose combined TD text contains
  * the structural labels "Date", "Particulars", and "Narration".
  * Returns the TR element or null.
  */
 function findHeaderRow(doc: Document): Element | null {
-  const trs = Array.from(doc.querySelectorAll("tr"));
-  for (const tr of trs) {
+  const isHeader = (tr: Element) => {
     const tds = Array.from(tr.querySelectorAll("td"));
-    if (tds.length < 5) continue;
-    const combined = tds.map((td) => normLabel(td.textContent ?? "")).join("|");
-    if (
-      combined.includes("date") &&
-      combined.includes("particulars") &&
-      combined.includes("narration")
-    ) {
-      return tr;
-    }
+    if (tds.length < 5) return false;
+    const combined = tds.map((td) => normLabel(td.textContent)).join("|");
+    return ["date", "particulars", "narration"].every((l) =>
+      combined.includes(l),
+    );
+  };
+  // A layout row can wrap the whole table, so take the innermost match.
+  let found = Array.from(doc.querySelectorAll("tr")).find(isHeader) ?? null;
+  while (found) {
+    const inner = Array.from(found.querySelectorAll("tr")).find(isHeader);
+    if (!inner) break;
+    found = inner;
   }
-  return null;
+  return found;
 }
 
 /**
@@ -233,29 +176,58 @@ function matchColumns(
 }
 
 /**
- * Disambiguate the three width-80 columns.
- * Tally omits Buyer/Supplier for Journal entries.
- * Voucher Type contains alphabetic chars; Voucher No. is numeric.
+ * Read voucher type and number. When every voucher column has a cell, the
+ * header labels say which is which. Tally omits Buyer/Supplier for some
+ * entries; then a value containing a digit is taken as the number.
  */
-function resolveW80(cols: Record<string, string>): {
-  voucherType: string;
-  voucherNo: string;
-} {
-  const candidates = [cols["W80_1"], cols["W80_2"], cols["W80_3"]].filter(
-    Boolean,
-  );
-  let voucherType = "";
-  let voucherNo = "";
+function resolveVoucher(
+  cols: Record<string, string>,
+  sequence: ColumnSlot[],
+): { voucherType: string; voucherNo: string } {
+  const slots = sequence.filter((s) => s.name.startsWith("W80_"));
+  const present = slots.filter((s) => cols[s.name] !== undefined);
 
-  for (const c of candidates) {
-    if (!c) continue;
-    if (/[A-Za-z]/.test(c)) {
-      voucherType = c;
-    } else if (/^\d+$/.test(c)) {
-      voucherNo = c;
-    }
+  if (present.length === slots.length) {
+    const byLabel = (re: RegExp) => {
+      const slot = slots.find((s) => re.test(normLabel(s.label)));
+      return slot ? cols[slot.name] : "";
+    };
+    return {
+      voucherType: byLabel(/^voucher type$/),
+      voucherNo: byLabel(/^voucher no\.?$/),
+    };
   }
-  return { voucherType, voucherNo };
+
+  const values = present.map((s) => cols[s.name]).filter(Boolean);
+  const last = values[values.length - 1] ?? "";
+  if (/\d/.test(last)) {
+    return { voucherType: values[values.length - 2] ?? "", voucherNo: last };
+  }
+  return { voucherType: last, voucherNo: "" };
+}
+
+/**
+ * TDS often has the same width as the GST columns, so when Tally omits empty
+ * cells the TDS value lands in a GST slot. TDS is withheld, so its sign is
+ * opposite to the expense, while GST has the same sign.
+ */
+function recoverTds(
+  cols: Record<string, string>,
+  sequence: ColumnSlot[],
+  legalAmount: number,
+): { amount: number | null; unclear: boolean } {
+  const tdsSlot = sequence.find((s) => s.name === "TDS");
+  const group = sequence.filter((s) => s.width === tdsSlot?.width);
+  const present = group.filter((s) => cols[s.name] !== undefined);
+  const last = present[present.length - 1];
+  if (!last || !cols[last.name]) return { amount: null, unclear: false };
+
+  const amount = parseSignedAmount(cols[last.name]);
+  if (amount === 0) return { amount: null, unclear: false };
+  if (legalAmount === 0) return { amount: null, unclear: true };
+  return amount * legalAmount < 0
+    ? { amount, unclear: false }
+    : { amount: null, unclear: false };
 }
 
 /**
@@ -268,23 +240,20 @@ export function parseHtml(text: string, fileName: string): ParseResult {
   // --- Extract ledger name and date range from report header ---
   let ledgerName = "";
   let auditPeriod = "";
+  const notes: string[] = [];
 
-  const allTds = Array.from(doc.querySelectorAll("td"));
-  for (const td of allTds) {
-    const t = td.textContent?.trim() ?? "";
-    // Date range pattern: "1-Apr-25 to 31-Mar-26"
-    const rangeMatch = t.match(
-      /\d{1,2}-[A-Za-z]{3}-\d{2}\s+to\s+\d{1,2}-[A-Za-z]{3}-\d{2}/,
-    );
-    if (rangeMatch && !auditPeriod) {
-      auditPeriod = convertDateRange(rangeMatch[0]);
+  for (const td of Array.from(doc.querySelectorAll("td"))) {
+    const period = findAuditPeriod(td.textContent ?? "");
+    if (period) {
+      auditPeriod = period.label;
+      break;
     }
   }
 
   // --- Find the data table (largest by row count) ---
   const tables = Array.from(doc.querySelectorAll("table"));
   if (!tables.length) {
-    return { rows: [], ledgerName, auditPeriod, fileName };
+    return { rows: [], ledgerName, auditPeriod, tdsLabel: "", notes, fileName };
   }
   const dataTable = tables.reduce((best, t) =>
     t.querySelectorAll("tr").length > best.querySelectorAll("tr").length
@@ -319,51 +288,55 @@ export function parseHtml(text: string, fileName: string): ParseResult {
 
   const knownWidths = new Set(sequence.map((s) => s.width));
 
-  const allRows = Array.from(dataTable.querySelectorAll("tr"));
-  const rows: TallyRow[] = [];
-  // Deduplicate: outer wrapper TRs produce the same column data as their inner
-  // data TRs (via deep querySelectorAll). Track seen rows by composite key.
-  const seen = new Set<string>();
+  const tdsLabel = sequence.find((s) => s.name === "TDS")?.label ?? "";
+  const hasExplicitTds = tdsLabel !== "";
 
-  for (const tr of allRows) {
+  // Match every row first: a layout row that wraps a voucher row yields the
+  // same cells, so it is skipped when a row inside it is a voucher too.
+  const matched = new Map<
+    Element,
+    { cols: Record<string, string>; date: Date }
+  >();
+  let unreadable = 0;
+  for (const tr of Array.from(dataTable.querySelectorAll("tr"))) {
     const tds = Array.from(tr.querySelectorAll("td"));
-    if (!tds.length) continue;
-
     const cols = matchColumns(tds, sequence, knownWidths);
+    const date = parseTallyDate(cols["Date"] ?? "");
+    if (date) matched.set(tr, { cols, date });
+    else if (/^\d/.test(cols["Date"] ?? "")) unreadable++;
+  }
 
-    const dateStr = cols["Date"] ?? "";
-    const date = parseTallyDate(dateStr);
-    if (!date) continue;
+  const rows: TallyRow[] = [];
+  let summaries = 0;
+  let unclearTds = 0;
 
-    const { voucherType, voucherNo } = resolveW80(cols);
+  for (const [tr, { cols, date }] of matched) {
+    if (Array.from(tr.querySelectorAll("tr")).some((t) => matched.has(t))) {
+      continue;
+    }
+    if (isSummaryLabel(cols["Particulars"])) {
+      summaries++;
+      continue;
+    }
 
-    const dedupKey = `${dateStr}|${cols["Particulars"] ?? ""}|${cols["Narration"] ?? ""}|${voucherType}|${voucherNo}`;
-    if (seen.has(dedupKey)) continue;
-    seen.add(dedupKey);
-
-    const legalRaw = cols["Legal"] ?? "";
-    const legalAmount = legalRaw ? parseHtmlAmount(legalRaw) : 0;
+    const { voucherType, voucherNo } = resolveVoucher(cols, sequence);
+    const legalAmount = parseSignedAmount(cols["Legal"] ?? "");
 
     // TDS: if the header had an explicit "TDS" column, use it directly.
     // Otherwise apply the provision heuristic for the original Legal ledger:
     // when |GrossTotal| < 0.05, the width-76 value is TDS (not GST reversal).
     let tdsAmount: number | null = null;
-    const hasExplicitTds = sequence.some((s) => s.name === "TDS");
     if (hasExplicitTds) {
-      const tdsRaw = cols["TDS"] ?? "";
-      if (tdsRaw) {
-        tdsAmount = parseHtmlAmount(tdsRaw);
+      if (cols["TDS"]) {
+        tdsAmount = parseSignedAmount(cols["TDS"]);
+      } else if (cols["TDS"] === undefined) {
+        const tds = recoverTds(cols, sequence, legalAmount);
+        tdsAmount = tds.amount;
+        if (tds.unclear) unclearTds++;
       }
-    } else {
-      const grossRaw = cols["GrossTotal"] ?? "";
-      const grossTotal = grossRaw ? Math.abs(parseHtmlAmount(grossRaw)) : 0;
-      const isProvision = grossTotal < 0.05;
-      if (isProvision) {
-        const w76 = cols["W76"] ?? cols["W76_2"] ?? cols["W76_3"] ?? "";
-        if (w76) {
-          tdsAmount = parseHtmlAmount(w76);
-        }
-      }
+    } else if (Math.abs(parseSignedAmount(cols["GrossTotal"] ?? "")) < 0.05) {
+      const w76 = cols["W76"] ?? cols["W76_2"] ?? cols["W76_3"] ?? "";
+      if (w76) tdsAmount = parseSignedAmount(w76);
     }
 
     rows.push({
@@ -377,5 +350,9 @@ export function parseHtml(text: string, fileName: string): ParseResult {
     });
   }
 
-  return { rows, ledgerName, auditPeriod, fileName };
+  if (summaries) notes.push(`Left out ${plural(summaries, "total or balance row")}.`);
+  if (unreadable) notes.push(`Skipped ${plural(unreadable, "row")} with an unreadable date.`);
+  if (unclearTds) notes.push(`TDS could not be identified in ${plural(unclearTds, "row")}. Check them against Tally.`);
+
+  return { rows, ledgerName, auditPeriod, tdsLabel, notes, fileName };
 }

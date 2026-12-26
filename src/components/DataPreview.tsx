@@ -10,6 +10,8 @@ import {
 
 interface DataPreviewProps {
   rows: TallyRow[];
+  amountLabel: string;
+  tdsLabel: string;
 }
 
 function formatDate(d: Date): string {
@@ -17,6 +19,7 @@ function formatDate(d: Date): string {
     day: "2-digit",
     month: "short",
     year: "2-digit",
+    timeZone: "UTC",
   });
 }
 
@@ -25,7 +28,7 @@ function formatAmount(n: number | null): string {
   return n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 }
 
-export function DataPreview({ rows }: DataPreviewProps) {
+export function DataPreview({ rows, amountLabel, tdsLabel }: DataPreviewProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-baseline justify-between gap-4">
@@ -43,8 +46,8 @@ export function DataPreview({ rows }: DataPreviewProps) {
               <TableHead>Type</TableHead>
               <TableHead>No.</TableHead>
               <TableHead className="max-w-[220px]">Narration</TableHead>
-              <TableHead className="text-right">Legal Exp.</TableHead>
-              <TableHead className="text-right">TDS</TableHead>
+              <TableHead className="text-right">{amountLabel || "Amount"}</TableHead>
+              <TableHead className="text-right">{tdsLabel || "TDS"}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

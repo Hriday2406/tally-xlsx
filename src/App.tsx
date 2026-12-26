@@ -69,6 +69,7 @@ export default function App() {
         companyName,
         auditPeriod,
         ledgerName,
+        tdsLabel: parseResult.tdsLabel,
       });
       const safeName = (fileName || companyName || "output").replace(
         /[^a-z0-9_\- ]/gi,
@@ -181,7 +182,8 @@ export default function App() {
 
         {/* Main content */}
         <main>
-          {activeTab === "single" ? (
+          {/* Both tabs stay mounted so switching keeps their files and details. */}
+          <div hidden={activeTab !== "single"}>
             <div className="py-12 sm:py-16">
               <StepRow
                 index="01"
@@ -220,6 +222,14 @@ export default function App() {
                     </div>
                   </div>
                 )}
+                {parseResult?.notes.map((note) => (
+                  <p
+                    key={note}
+                    className="mt-3 border border-[var(--border)] px-4 py-3 text-[14px] text-[var(--fg-dim)]"
+                  >
+                    {note}
+                  </p>
+                ))}
                 {error && (
                   <p className="mt-3 border border-[var(--destructive)]/40 bg-transparent px-4 py-3 text-[13px] uppercase tracking-wider text-[var(--destructive)]">
                     {error}
@@ -248,7 +258,11 @@ export default function App() {
                       title="Preview"
                       desc="Sanity-check the parse before export."
                     >
-                      <DataPreview rows={parseResult.rows} />
+                      <DataPreview
+                        rows={parseResult.rows}
+                        amountLabel={ledgerName}
+                        tdsLabel={parseResult.tdsLabel}
+                      />
                     </StepRow>
                   )}
 
@@ -259,9 +273,10 @@ export default function App() {
                   >
                     <div className="flex flex-col gap-4">
                       <div className="flex flex-col gap-1.5">
-                        <label className="micro-label">File name</label>
+                        <label htmlFor="fileName" className="micro-label">File name</label>
                         <div className="flex items-center border border-[var(--border)] bg-transparent">
                           <input
+                            id="fileName"
                             type="text"
                             value={fileName}
                             onChange={(e) => setFileName(e.target.value)}
@@ -312,16 +327,17 @@ export default function App() {
                     {state === "done" && (
                       <p className="mt-4 flex items-center gap-2 text-[13px] uppercase tracking-[0.18em] text-[var(--secondary)]">
                         <Check className="h-4 w-4" strokeWidth={2} />
-                        File downloaded · upload another or reset
+                        File downloaded · reset to start another
                       </p>
                     )}
                   </StepRow>
                 </>
               )}
             </div>
-          ) : (
+          </div>
+          <div hidden={activeTab !== "consolidation"}>
             <ConsolidationTab />
-          )}
+          </div>
         </main>
 
         {/* Footer */}

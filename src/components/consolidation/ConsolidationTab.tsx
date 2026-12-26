@@ -22,14 +22,25 @@ type TabState = "idle" | "loaded" | "generating" | "done";
 export function ConsolidationTab() {
   const [state, setState] = useState<TabState>("idle");
   const [ledgerFiles, setLedgerFiles] = useState<LedgerFile[]>([]);
-  const [consolidatedRows, setConsolidatedRows] = useState<ConsolidatedRow[]>([]);
   const [companyName, setCompanyName] = useState("");
   const [auditPeriod, setAuditPeriod] = useState("");
   const [error, setError] = useState<string | null>(null);
   const addFileInputRef = useRef<HTMLInputElement>(null);
 
   async function addFiles(files: File[]) {
-    const newEntries: LedgerFile[] = files.map((file) => ({
+    // Adding the same file twice would double its amounts.
+    const fileKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
+    const known = new Set(ledgerFiles.map((lf) => fileKey(lf.file)));
+    const fresh = files.filter((f) => !known.has(fileKey(f)));
+    const repeated = files.filter((f) => known.has(fileKey(f)));
+    setError(
+      repeated.length
+        ? `Already added: ${repeated.map((f) => f.name).join(", ")}`
+        : null,
+    );
+    if (!fresh.length) return;
+
+    const newEntries: LedgerFile[] = fresh.map((file) => ({
       id: genId(),
       file,
       ledgerName: extractLedgerName(file.name),
@@ -40,12 +51,10 @@ export function ConsolidationTab() {
 
     setLedgerFiles((prev) => [...prev, ...newEntries]);
     setState("loaded");
-    setError(null);
 
     // Parse in batches of 10 — lets the UI update between batches
     // and prevents the main thread from freezing on large file sets.
     const BATCH = 10;
-    const results: { id: string; rows?: ConsolidatedRow[]; error?: string }[] = [];
 
     for (let start = 0; start < newEntries.length; start += BATCH) {
       const batch = newEntries.slice(start, start + BATCH);
@@ -58,7 +67,7 @@ export function ConsolidationTab() {
       const batchResults = settled.map((result, i) => {
         const entry = batch[i];
         if (result.status === "fulfilled") {
-          return { id: entry.id, rows: result.value };
+          return { id: entry.id, ledger: result.value };
         } else {
           const reason = result.reason;
           return {
@@ -68,20 +77,22 @@ export function ConsolidationTab() {
         }
       });
 
-      results.push(...batchResults);
+      const period = batchResults.find((r) => r.ledger?.auditPeriod)?.ledger
+        ?.auditPeriod;
+      if (period) setAuditPeriod((prev) => prev || period);
 
       // Flush parsed batch to UI immediately so progress is visible
       setLedgerFiles((prev) => {
         const updated = [...prev];
-        batchResults.forEach(({ id, rows, error }) => {
+        batchResults.forEach(({ id, ledger, error }) => {
           const idx = updated.findIndex((f) => f.id === id);
           if (idx === -1) return;
-          if (rows) {
-            const mapped = rows.map((r) => ({
+          if (ledger) {
+            const mapped = ledger.rows.map((r) => ({
               ...r,
               ledgerName: updated[idx].ledgerName,
             }));
-            updated[idx] = { ...updated[idx], rows: mapped, rowCount: mapped.length, status: "parsed" };
+            updated[idx] = { ...updated[idx], rows: mapped, rowCount: mapped.length, notes: ledger.notes, status: "parsed" };
           } else {
             updated[idx] = { ...updated[idx], status: "error", error };
           }
@@ -95,14 +106,12 @@ export function ConsolidationTab() {
   }
 
   function removeFile(id: string) {
-    setLedgerFiles((prev) => {
-      const next = prev.filter((f) => f.id !== id);
-      if (next.length === 0) setState("idle");
-      return next;
-    });
+    setState(ledgerFiles.some((f) => f.id !== id) ? "loaded" : "idle");
+    setLedgerFiles((prev) => prev.filter((f) => f.id !== id));
   }
 
   function renameLedger(id: string, name: string) {
+    setState("loaded");
     setLedgerFiles((prev) =>
       prev.map((f) =>
         f.id === id
@@ -127,7 +136,6 @@ export function ConsolidationTab() {
       setError("No parsed rows to export. Check that files loaded correctly.");
       return;
     }
-    setConsolidatedRows(rows);
     setState("generating");
     setError(null);
     try {
@@ -149,7 +157,6 @@ export function ConsolidationTab() {
   function handleReset() {
     setState("idle");
     setLedgerFiles([]);
-    setConsolidatedRows([]);
     setCompanyName("");
     setAuditPeriod("");
     setError(null);
@@ -160,7 +167,7 @@ export function ConsolidationTab() {
   const canGenerate =
     parsedFiles.length > 0 && ledgerFiles.every((f) => f.status !== "parsing");
 
-  const previewRows = state === "done" ? consolidatedRows : buildConsolidated();
+  const previewRows = buildConsolidated();
 
   return (
     <div className="py-12 sm:py-16 space-y-0">

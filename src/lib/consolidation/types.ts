@@ -18,6 +18,7 @@ export interface LedgerFile {
   rowCount: number;
   rows: ConsolidatedRow[];
   error?: string;
+  notes?: string[];
   status: LedgerFileStatus;
 }
 

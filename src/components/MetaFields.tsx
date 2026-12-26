@@ -27,7 +27,7 @@ export function MetaFields({
           onChange={(e) => onChange("companyName", e.target.value)}
         />
       </Field>
-      <Field label="Audit Period" id="auditPeriod" hint="Auto-filled from HTML">
+      <Field label="Audit Period" id="auditPeriod" hint="Auto-filled when found">
         <Input
           id="auditPeriod"
           placeholder="01.04.2025 to 31.03.2026"
